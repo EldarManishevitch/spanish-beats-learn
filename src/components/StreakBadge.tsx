@@ -4,7 +4,7 @@ import { useProgress } from "@/hooks/useProgress";
 export const StreakBadge = () => {
   const { progress } = useProgress();
   const current = progress?.current_streak ?? 0;
-  const best = progress?.longest_streak ?? 0;
+  const best = progress?.best_streak ?? 0;
   const active = current > 0;
 
   return (

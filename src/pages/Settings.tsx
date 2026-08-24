@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Bell, Clock } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { userProgressRepo } from "@/data/repositories";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
@@ -15,35 +15,46 @@ const Settings = () => {
   const [time, setTime] = useState("18:00");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // notifications_* moved from profiles onto user_progress, which is a
+  // separate record keyed by `user` rather than the user row itself.
+  const [progressId, setProgressId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
-    supabase
-      .from("profiles")
-      .select("notifications_enabled, notifications_time")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) {
-          setEnabled(!!data.notifications_enabled);
-          setTime(data.notifications_time || "18:00");
+    let cancelled = false;
+    userProgressRepo
+      .list({ filter: `user = "${user.id}"` })
+      .then((rows) => {
+        if (cancelled) return;
+        const row = rows[0];
+        if (row) {
+          setProgressId(row.id);
+          setEnabled(!!row.notifications_enabled);
+          setTime(row.notifications_time || "18:00");
         }
         setLoading(false);
-      });
+      })
+      .catch(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [user]);
 
   const save = async () => {
     if (!user) return;
     setSaving(true);
-    const { error } = await supabase
-      .from("profiles")
-      .update({ notifications_enabled: enabled, notifications_time: time })
-      .eq("id", user.id);
-    setSaving(false);
-    if (error) {
+    try {
+      const patch = { notifications_enabled: enabled, notifications_time: time };
+      if (progressId) {
+        await userProgressRepo.update(progressId, patch);
+      } else {
+        const created = await userProgressRepo.create({ user: user.id, ...patch });
+        setProgressId(created.id);
+      }
+    } catch {
+      setSaving(false);
       toast.error("Could not save settings.");
       return;
     }
+    setSaving(false);
     try {
       localStorage.setItem(
         "ritmo:notifications",

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { slangDictionaryRepo } from "@/data/repositories";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -44,12 +44,12 @@ const ReggaetonSlangGuide = () => {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase
-        .from("slang_dictionary")
-        .select("id, term, contextual_meaning, literal_meaning, english_equivalent, example_usage, example_song_title, example_song_artist, lyrics_snippet, lyrics_snippet_translation, is_urban_slang")
-        .order("term", { ascending: true });
-      setSlang((data ?? []) as Slang[]);
-      setLoading(false);
+      try {
+        const data = await slangDictionaryRepo.list({ sort: "term" });
+        setSlang((data ?? []) as unknown as Slang[]);
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
@@ -79,7 +79,7 @@ const ReggaetonSlangGuide = () => {
     about: ["Reggaeton slang", "Spanish curse words", "Latin music lyrics", "Urban Spanish"],
     author: { "@type": "Organization", name: "Ritmo" },
     publisher: { "@type": "Organization", name: "Ritmo" },
-    mainEntityOfPage: "https://spanish-beats-learn.lovable.app/reggaeton-slang-guide",
+    mainEntityOfPage: "/reggaeton-slang-guide",
   };
 
   return (
@@ -87,10 +87,10 @@ const ReggaetonSlangGuide = () => {
       <Helmet>
         <title>Reggaeton Slang & Spanish Curse Words: Lyrics Guide | Ritmo</title>
         <meta name="description" content="Searchable guide to reggaeton slang and Spanish curse words from Bad Bunny, Karol G, Daddy Yankee — meanings, English equivalents, and song examples." />
-        <link rel="canonical" href="https://spanish-beats-learn.lovable.app/reggaeton-slang-guide" />
+        <link rel="canonical" href="/reggaeton-slang-guide" />
         <meta property="og:title" content="Reggaeton Slang & Spanish Curse Words: Lyrics Guide" />
         <meta property="og:description" content="A searchable dictionary of urban Spanish slang and curse words from reggaeton, Latin trap, and dembow lyrics." />
-        <meta property="og:url" content="https://spanish-beats-learn.lovable.app/reggaeton-slang-guide" />
+        <meta property="og:url" content="/reggaeton-slang-guide" />
         <meta property="og:type" content="article" />
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>

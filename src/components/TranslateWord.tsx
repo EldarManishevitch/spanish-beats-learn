@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
+import { savedWordsRepo } from "@/data/repositories";
 import { Volume2, BookmarkPlus, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
@@ -39,12 +40,9 @@ export const TranslateWord = ({
   useEffect(() => {
     if (!open || result) return;
     setLoading(true);
-    supabase.functions.invoke("translate-word", { body: { word: cleaned } })
-      .then(({ data, error }) => {
-        if (error) { toast.error("Translation failed"); return; }
-        if (data?.error) { toast.error(data.error); return; }
-        setResult(data as Result);
-      })
+    api<{ translation: string; pronunciation_hint?: string; is_slang: boolean }>("/api/translate", { body: { word: cleaned } })
+      .then((data) => setResult({ word: cleaned, translation: data.translation, is_slang: data.is_slang, pronunciation_hint: data.pronunciation_hint, source: data.is_slang ? "slang" : "cache" }))
+      .catch(() => toast.error("Translation failed"))
       .finally(() => setLoading(false));
   }, [open, cleaned, result]);
 
@@ -63,15 +61,15 @@ export const TranslateWord = ({
 
   const save = async () => {
     if (!user || !result) return;
-    const { error } = await supabase.from("saved_vocab").upsert({
-      user_id: user.id,
-      word: cleaned,
-      hebrew: result.translation,
-      source_song_id: songId ?? null,
-      is_slang: result.is_slang,
-    }, { onConflict: "user_id,word" });
-    if (error) toast.error("Could not save");
-    else toast.success("Saved to vocab");
+    try {
+      const existing = await savedWordsRepo.list({ filter: `user = "${user.id}" && word = "${cleaned}"` });
+      const patch = { word: cleaned, english_meaning: result.translation, source_song: songId, is_slang: result.is_slang };
+      if (existing[0]) await savedWordsRepo.update(existing[0].id, patch as never);
+      else await savedWordsRepo.create({ user: user.id, ...patch } as never);
+      toast.success("Saved to vocab");
+    } catch {
+      toast.error("Could not save");
+    }
   };
 
   if (!cleaned) return <span>{word} </span>;

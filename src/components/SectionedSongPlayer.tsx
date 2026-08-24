@@ -7,23 +7,16 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Loader2, Check, Sparkles, Music } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { pb } from "@/integrations/pocketbase/client";
+import { lyricLinesRepo, songCompletionsRepo } from "@/data/repositories";
+import { api } from "@/lib/api";
 import { checkYouTubeVideoBroken, healSongYoutubeVideo } from "@/lib/youtubeHealing";
 import { useLyricsSync } from "@/hooks/useLyricsSync";
 import { toast } from "sonner";
 
 
 
-type Line = {
-  id: string;
-  line_index: number;
-  spanish_text: string;
-  pronunciation: string | null;
-  english_translation: string | null;
-  start_seconds: number;
-  end_seconds: number;
-  is_chorus: boolean;
-};
+import type { LyricLine as Line } from "@/data/types";
 
 type Section = {
   id: "chorus" | "verse_1" | "verse_2" | "full";
@@ -123,25 +116,14 @@ export const SectionedSongPlayer = ({
     setResyncing(true);
     setSyncStatus("checking");
     try {
-      const { data, error } = await supabase.functions.invoke("resync-lyrics", {
-        body: { song_id: songId },
-      });
-      if (error) throw error;
-      if (!data?.success) {
-        if (!opts.silent) {
-          toast.info(data?.message ?? "Still no synced lyrics found. Try again later.");
-        }
+      const result = await api<{ success: boolean }>("/api/lyrics/resync", { body: { songId } });
+      const fresh = await lyricLinesRepo.bySong(songId);
+      setLiveLines(fresh as Line[]);
+      if (!result.success) {
+        if (!opts.silent) toast.info("Still no synced lyrics found. Try again later.");
         return false;
       }
-      const { data: fresh } = await supabase
-        .from("lyric_lines")
-        .select("id, line_index, spanish_text, pronunciation, english_translation, start_seconds, end_seconds, is_chorus")
-        .eq("song_id", songId)
-        .order("line_index");
-      if (fresh) setLiveLines(fresh as Line[]);
-      if (!opts.silent) {
-        toast.success(`Synced via ${data.source} (${data.updated_lines} lines)`);
-      }
+      if (!opts.silent) toast.success(`Synced (${fresh.length} lines)`);
       return true;
     } catch (e) {
       console.error("resync error:", e);
@@ -260,37 +242,25 @@ export const SectionedSongPlayer = ({
   // (e.g. background section-tagging flips is_chorus from false → true).
   useEffect(() => {
     if (!songId) return;
+    let cancelled = false;
     const refetch = async () => {
-      const { data } = await supabase
-        .from("lyric_lines")
-        .select("id, line_index, spanish_text, pronunciation, english_translation, start_seconds, end_seconds, is_chorus")
-        .eq("song_id", songId)
-        .order("line_index");
-      if (data && data.length) setLiveLines(data as Line[]);
+      const data = await lyricLinesRepo.bySong(songId);
+      if (!cancelled && data.length) setLiveLines(data as Line[]);
     };
-    const channel = supabase
-      .channel(`lyric-lines-${songId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "lyric_lines", filter: `song_id=eq.${songId}` },
-        () => { refetch(); },
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    let unsub: (() => void) | undefined;
+    pb.collection("lyric_lines").subscribe("*", (e) => {
+      if (e.record.song_id === songId) refetch();
+    }).then((u) => { unsub = u; });
+    return () => { cancelled = true; unsub?.(); };
   }, [songId]);
 
   useEffect(() => {
     let cancelled = false;
     const loadStatus = async () => {
       if (!user || !songId) { setQuizPassed(false); return; }
-      const { data } = await supabase
-        .from("quiz_attempts")
-        .select("score,total")
-        .eq("user_id", user.id)
-        .eq("song_id", songId);
+      const data = await songCompletionsRepo.list({ filter: `user = "${user.id}" && song_id = "${songId}"` });
       if (cancelled) return;
-      const passed = (data ?? []).some((a) => a.total > 0 && a.score >= a.total);
-      setQuizPassed(passed);
+      setQuizPassed(data.length > 0);
     };
     loadStatus();
     return () => { cancelled = true; };

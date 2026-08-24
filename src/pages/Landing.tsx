@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Music, Play, Sparkles, Languages, Zap } from "lucide-react";
-import { lovable } from "@/integrations/lovable";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 // Hardcoded snippet — Bad Bunny, "Tití Me Preguntó".
@@ -78,6 +78,7 @@ const Landing = () => {
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [signinOpen, setSigninOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const { signInWithGoogle } = useAuth();
 
   useEffect(() => {
     return () => {
@@ -128,16 +129,9 @@ const Landing = () => {
   const handleGoogle = async () => {
     setSigningIn(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
-        extraParams: { prompt: "select_account" },
-      });
-      if (result.redirected) return;
-      if (result.error) {
-        toast.error(result.error.message || "Sign in failed. Please try again.");
-      }
+      await signInWithGoogle();
     } catch {
-      toast.error("Sign in failed. Please try again in your default browser.");
+      toast.error("Sign in failed. Please try again.");
     } finally {
       setSigningIn(false);
     }

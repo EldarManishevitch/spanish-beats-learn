@@ -4,7 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
+import ProtectedRoute from "@/components/ProtectedRoute";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { Music } from "lucide-react";
 import Auth from "./pages/Auth";
@@ -17,6 +17,9 @@ import ReviewRoom from "./pages/ReviewRoom";
 import Conversations from "./pages/Conversations";
 import Roleplay from "./pages/Roleplay";
 import Settings from "./pages/Settings";
+import Catalog from "./pages/Catalog";
+import Curriculum from "./pages/Curriculum";
+import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound.tsx";
 import ReggaetonSlangGuide from "./pages/ReggaetonSlangGuide";
 import DominicanSlangGuide from "./pages/DominicanSlangGuide";
@@ -30,7 +33,7 @@ const queryClient = new QueryClient();
 // Keeps the URL `/` SEO-friendly for the marketing surface while preserving
 // the existing protected dashboard behind the same path post-login.
 const RootGate = () => {
-  const { session, loading } = useAuth();
+  const { user, loading } = useAuth();
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -38,7 +41,7 @@ const RootGate = () => {
       </div>
     );
   }
-  return session ? <Dashboard /> : <Landing />;
+  return user ? <Dashboard /> : <Landing />;
 };
 
 const App = () => (
@@ -64,6 +67,9 @@ const App = () => (
             <Route path="/conversations" element={<ProtectedRoute><Conversations /></ProtectedRoute>} />
             <Route path="/roleplay" element={<ProtectedRoute><Roleplay /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            <Route path="/catalog" element={<ProtectedRoute><Catalog /></ProtectedRoute>} />
+            <Route path="/curriculum" element={<ProtectedRoute><Curriculum /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

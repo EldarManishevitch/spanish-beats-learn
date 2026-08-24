@@ -18,4 +18,5 @@ User-agent: *
 Allow: /
 Disallow: /song/pending/
 
-Sitemap: https://spanish-beats-learn.lovable.app/sitemap.xml
+# Replace with the real production domain once deployed.
+Sitemap: https://your-domain.example/sitemap.xml

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
+import { savedWordsRepo } from "@/data/repositories";
 import { AppLayout } from "@/components/AppLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { BookOpen, Volume2, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-type V = { id: string; word: string; hebrew: string; is_slang: boolean };
+type V = { id: string; word: string; english_meaning: string; is_slang: boolean };
 
 const Vocab = () => {
   const { user } = useAuth();
@@ -17,8 +17,16 @@ const Vocab = () => {
 
   const load = () => {
     if (!user) return;
-    supabase.from("saved_vocab").select("id, word, hebrew, is_slang").eq("user_id", user.id).order("created_at", { ascending: false })
-      .then(({ data }) => setVocab(data ?? []));
+    // Repo default sort is '-created', matching the old created_at desc order.
+    savedWordsRepo
+      .list({ filter: `user = "${user.id}"` })
+      .then((rows) => setVocab(rows.map((r) => ({
+        id: r.id,
+        word: r.word,
+        english_meaning: r.english_meaning,
+        is_slang: !!r.is_slang,
+      }))))
+      .catch(() => setVocab([]));
   };
 
   useEffect(load, [user]);
@@ -30,7 +38,12 @@ const Vocab = () => {
   };
 
   const remove = async (id: string) => {
-    await supabase.from("saved_vocab").delete().eq("id", id);
+    try {
+      await savedWordsRepo.remove(id);
+    } catch {
+      toast.error("Could not remove that word.");
+      return;
+    }
     toast.success("Removed");
     load();
   };
@@ -54,7 +67,7 @@ const Vocab = () => {
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div>
                   <h3 className="font-bold text-lg capitalize">{v.word}</h3>
-                  <p className="text-primary text-lg">{v.hebrew}</p>
+                  <p className="text-primary text-lg">{v.english_meaning}</p>
                 </div>
                 {v.is_slang && <Badge className="bg-accent text-accent-foreground">slang</Badge>}
               </div>

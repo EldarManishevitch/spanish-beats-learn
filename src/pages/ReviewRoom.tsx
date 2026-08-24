@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
+import { practiceFlagsRepo, savedWordsRepo } from "@/data/repositories";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,8 +12,12 @@ import { useProgress } from "@/hooks/useProgress";
 import { RotateCcw, BookOpen, Trophy, Check, X } from "lucide-react";
 import { toast } from "sonner";
 
-type Stat = { id: string; word: string; fail_count: number; correct_count: number };
-type Vocab = { word: string; hebrew: string };
+// The old user_vocab_stats table is now split: the miss counter lives on
+// practice_flags (one row per missed word), and mastery lives on the matching
+// saved_words row (knowledge_level). A "due" word is a flag with misses whose
+// saved word isn't mastered yet.
+type Stat = { id: string; word: string; fail_count: number; song_id?: string };
+type WordMeta = { id: string; mastered: boolean };
 
 const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
 
@@ -21,34 +26,48 @@ const ReviewRoom = () => {
   const { recompute, addXp } = useProgress();
   const [stats, setStats] = useState<Stat[]>([]);
   const [vocabMap, setVocabMap] = useState<Record<string, string>>({});
+  const [wordMeta, setWordMeta] = useState<Record<string, WordMeta>>({});
 
   const load = async () => {
     if (!user) return;
-    const { data } = await supabase
-      .from("user_vocab_stats")
-      .select("id, word, fail_count, correct_count")
-      .eq("user_id", user.id)
-      .eq("is_mastered", false)
-      .gt("fail_count", 0)
-      .order("fail_count", { ascending: false });
-    setStats((data ?? []) as Stat[]);
+    const [flags, saved] = await Promise.all([
+      practiceFlagsRepo.list({ filter: `user = "${user.id}"`, sort: "-miss_count" }),
+      savedWordsRepo.list({ filter: `user = "${user.id}"` }),
+    ]);
 
-    const { data: v } = await supabase
-      .from("saved_vocab")
-      .select("word, hebrew")
-      .eq("user_id", user.id);
     const map: Record<string, string> = {};
-    (v as Vocab[] | null)?.forEach((x) => { map[x.word.toLowerCase()] = x.hebrew; });
+    const meta: Record<string, WordMeta> = {};
+    saved.forEach((w) => {
+      const key = w.word.toLowerCase();
+      map[key] = w.english_meaning;
+      meta[key] = { id: w.id, mastered: w.knowledge_level === "mastered" || !!w.mastered };
+    });
     setVocabMap(map);
+    setWordMeta(meta);
+
+    setStats(
+      flags
+        .filter((f) => (f.miss_count ?? 0) > 0 && !meta[f.word.toLowerCase()]?.mastered)
+        .map((f) => ({ id: f.id, word: f.word, fail_count: f.miss_count ?? 0, song_id: f.song_id })),
+    );
   };
 
   useEffect(() => { load(); }, [user]);
 
   const markMastered = async (s: Stat) => {
-    const { error } = await supabase.functions.invoke("record-vocab", {
-      body: { type: "mark_mastered", stat_id: s.id },
-    });
-    if (error) { console.error("record-vocab failed", error); return; }
+    // mark_mastered targets the saved_words row, so a flagged word with no
+    // saved translation can't be mastered (the server rejects it too).
+    const wordId = wordMeta[s.word.toLowerCase()]?.id;
+    if (!wordId) {
+      toast.error("Save this word from a song before mastering it.");
+      return;
+    }
+    try {
+      await api("/api/vocab/record", { body: { action: "mark_mastered", wordId } });
+    } catch (error) {
+      console.error("vocab/record failed", error);
+      return;
+    }
     await addXp("word_mastered", s.word.toLowerCase());
       const r = await recompute();
       if (r?.tier_changed) toast.success("CEFR rank up!");
@@ -60,10 +79,10 @@ const ReviewRoom = () => {
       <Helmet>
         <title>Review Room — Spaced repetition for Spanish vocab | Ritmo</title>
         <meta name="description" content="Drill the Spanish words you keep missing with flashcards and a review quiz built from your own song history." />
-        <link rel="canonical" href="https://spanish-beats-learn.lovable.app/review" />
+        <link rel="canonical" href="/review" />
         <meta property="og:title" content="Review Room — Ritmo" />
         <meta property="og:description" content="Flashcards and quiz to master the Spanish words you keep getting wrong." />
-        <meta property="og:url" content="https://spanish-beats-learn.lovable.app/review" />
+        <meta property="og:url" content="/review" />
         <meta property="og:type" content="website" />
       </Helmet>
       <header className="mb-8">
@@ -165,17 +184,30 @@ const ReviewQuiz = ({ stats, vocabMap, onDone }: { stats: Stat[]; vocabMap: Reco
     const s = q.stat;
     if (correct) {
       setScore((x) => x + 1);
-      const { data, error } = await supabase.functions.invoke("record-vocab", {
-        body: { type: "review_correct", stat_id: s.id },
-      });
-      if (error) { console.error("record-vocab failed", error); return; }
-      await addXp("quiz_correct", `review:${s.id}:${s.correct_count + 1}`);
-      if ((data as any)?.is_mastered) await addXp("word_mastered", s.word.toLowerCase());
+      try {
+        const data = await api<{ word?: { knowledge_level?: string } | null }>("/api/vocab/record", {
+          body: { action: "review_correct", flagId: s.id },
+        });
+        // The XP server validates quiz_correct refIds as "<songId>:…", and
+        // dedupes on the whole ref — so scope the ref to the flag's origin song
+        // plus today, giving one award per reviewed word per day (the old ref
+        // used a correct_count the flag table no longer carries). A flag with
+        // no source song can't produce a valid ref, so it earns no XP.
+        if (s.song_id) {
+          const today = new Date().toISOString().slice(0, 10);
+          await addXp("quiz_correct", `${s.song_id}:review:${s.id}:${today}`);
+        }
+        if (data?.word?.knowledge_level === "mastered") await addXp("word_mastered", s.word.toLowerCase());
+      } catch (error) {
+        console.error("vocab/record failed", error);
+        return;
+      }
     } else {
-      const { error } = await supabase.functions.invoke("record-vocab", {
-        body: { type: "review_wrong", stat_id: s.id },
-      });
-      if (error) console.error("record-vocab failed", error);
+      try {
+        await api("/api/vocab/record", { body: { action: "review_wrong", flagId: s.id } });
+      } catch (error) {
+        console.error("vocab/record failed", error);
+      }
     }
   };
 
