@@ -88,12 +88,12 @@ const SongPending = () => {
       .then((res) => {
         if (cancelled) return;
         clearInterval(watchdog);
-        if (!timeoutHit && res && "song_id" in res && res.song_id) {
+        if (!timeoutHit && res && "songId" in res && res.songId) {
           setDone(true);
           setProgress(85);
           // Brief final stage flourish before navigating.
           setTimeout(() => !cancelled && setProgress(100), 250);
-          setTimeout(() => !cancelled && navigate(`/song/${res.song_id}`, { replace: true }), 600);
+          setTimeout(() => !cancelled && navigate(`/song/${res.songId}`, { replace: true }), 600);
         } else {
           const msg = (res as { error?: string })?.error ?? "Unknown error";
           toast({
@@ -128,10 +128,10 @@ const SongPending = () => {
         <title>{`Preparing ${meta?.title ?? "your song"} — Ritmo`}</title>
         <meta name="description" content="Fetching lyrics, generating English translation and phonetics, and saving your song to your library." />
         <meta name="robots" content="noindex" />
-        <link rel="canonical" href={`https://spanish-beats-learn.lovable.app/song/pending/${youtubeId ?? ""}`} />
+        <link rel="canonical" href={`/song/pending/${youtubeId ?? ""}`} />
         <meta property="og:title" content={`Preparing ${meta?.title ?? "your song"} — Ritmo`} />
         <meta property="og:description" content="Generating Spanish lyrics, English translation and phonetics." />
-        <meta property="og:url" content={`https://spanish-beats-learn.lovable.app/song/pending/${youtubeId ?? ""}`} />
+        <meta property="og:url" content={`/song/pending/${youtubeId ?? ""}`} />
         <meta property="og:type" content="website" />
       </Helmet>
       <header className="flex flex-col sm:flex-row gap-4 items-start sm:items-end mb-6 animate-fade-in">

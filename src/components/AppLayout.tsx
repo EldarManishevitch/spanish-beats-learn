@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { Music, BookOpen, LogOut, Sparkles, RotateCcw, MessageCircle, Mic, Menu, Settings as SettingsIcon } from "lucide-react";
+import { Music, BookOpen, LogOut, Sparkles, RotateCcw, MessageCircle, Mic, Menu, Settings as SettingsIcon, GraduationCap, Library, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { CefrBadge } from "@/components/CefrBadge";
@@ -9,10 +9,13 @@ import { ReactNode, useState } from "react";
 
 const NAV_ITEMS = [
   { to: "/", icon: Sparkles, label: "Discover" },
+  { to: "/catalog", icon: Library, label: "Catalog" },
+  { to: "/curriculum", icon: GraduationCap, label: "Curriculum" },
   { to: "/vocab", icon: BookOpen, label: "Vocab" },
   { to: "/review", icon: RotateCcw, label: "Review", id: "tour-review" },
   { to: "/conversations", icon: MessageCircle, label: "Talk" },
   { to: "/roleplay", icon: Mic, label: "Roleplay" },
+  { to: "/profile", icon: User, label: "Profile" },
   { to: "/settings", icon: SettingsIcon, label: "Settings" },
 ];
 

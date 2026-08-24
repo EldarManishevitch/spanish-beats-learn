@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
+import { dailyPhraseSetsRepo } from "@/data/repositories";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Card } from "@/components/ui/card";
@@ -21,21 +22,17 @@ const Conversations = () => {
     setLoading(true);
     try {
       if (!force) {
+        // daily_phrase_sets stores the phrases array directly (no `payload`
+        // wrapper the old daily_phrases_cache row had).
         const today = new Date().toISOString().slice(0, 10);
-        const { data } = await supabase
-          .from("daily_phrases_cache")
-          .select("payload")
-          .eq("user_id", user.id)
-          .eq("date", today)
-          .maybeSingle();
-        if (data?.payload) {
-          setPhrases((data.payload as any).phrases as Phrase[]);
+        const cached = await dailyPhraseSetsRepo.forUserAndDate(user.id, today);
+        if (cached?.phrases?.length) {
+          setPhrases(cached.phrases as Phrase[]);
           setLoading(false);
           return;
         }
       }
-      const { data, error } = await supabase.functions.invoke("generate-daily-phrases", { body: { force } });
-      if (error) throw error;
+      const data = await api<{ phrases?: Phrase[] }>("/api/daily-phrases", { body: { force } });
       setPhrases(data?.phrases ?? []);
     } catch (e) {
       console.error(e);
@@ -61,10 +58,10 @@ const Conversations = () => {
       <Helmet>
         <title>Daily Conversations — Latin-life Spanish phrases | Ritmo</title>
         <meta name="description" content="Five fresh Spanish phrases every day for real Latin-life situations: clubs, beaches, colmados, ordering drinks and asking for a dance." />
-        <link rel="canonical" href="https://spanish-beats-learn.lovable.app/conversations" />
+        <link rel="canonical" href="/conversations" />
         <meta property="og:title" content="Daily Conversations — Ritmo" />
         <meta property="og:description" content="Five new Spanish phrases for Latin-life situations, refreshed each day." />
-        <meta property="og:url" content="https://spanish-beats-learn.lovable.app/conversations" />
+        <meta property="og:url" content="/conversations" />
         <meta property="og:type" content="website" />
       </Helmet>
       <header className="mb-8 flex items-end justify-between gap-4">

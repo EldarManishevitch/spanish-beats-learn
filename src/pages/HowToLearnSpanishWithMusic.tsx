@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Music, Headphones, Repeat, BookOpen, Sparkles, Mic, ArrowRight } from "lucide-react";
 
-const SITE = "https://spanish-beats-learn.lovable.app";
+const SITE = "";
 const URL = `${SITE}/guides/how-to-learn-spanish-with-music`;
 const TITLE = "How to Learn Spanish with Music — A Practical Guide";
 const DESC =

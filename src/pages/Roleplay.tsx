@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Card } from "@/components/ui/card";
@@ -30,9 +30,8 @@ const Roleplay = () => {
     setRevealedTwice({});
     setCompleted(false);
     try {
-      const { data, error } = await supabase.functions.invoke("generate-roleplay", { body: {} });
-      if (error) throw error;
-      setScenario(data as Scenario);
+      const data = await api<Scenario>("/api/roleplay/generate", { body: {} });
+      setScenario(data);
     } catch (e) {
       console.error(e);
       toast.error("Couldn't load scenario");
@@ -57,9 +56,9 @@ const Roleplay = () => {
       if (n === 2 && user) {
         const word = step.spanish_text.split(/\s+/).find((w) => w.length > 4)?.toLowerCase().replace(/[¿¡!?.,;:""'()]/g, "");
         if (word) {
-          supabase.functions
-            .invoke("record-vocab", { body: { type: "track_reveal", word } })
-            .then(() => toast.info(`"${word}" added to Review Room`));
+          api("/api/vocab/record", { body: { action: "track_reveal", word } })
+            .then(() => toast.info(`"${word}" added to Review Room`))
+            .catch((e) => console.error("vocab/record failed", e));
         }
       }
       return { ...prev, [i]: n };
@@ -86,10 +85,10 @@ const Roleplay = () => {
       <Helmet>
         <title>Roleplay — Practice Spanish in Latin scenarios | Ritmo</title>
         <meta name="description" content="Five-turn AI roleplays in real Latin settings — Havana mojitos, Cartagena beaches, Medellín reggaeton clubs — tuned to your CEFR level." />
-        <link rel="canonical" href="https://spanish-beats-learn.lovable.app/roleplay" />
+        <link rel="canonical" href="/roleplay" />
         <meta property="og:title" content="Roleplay — Ritmo" />
         <meta property="og:description" content="AI-led Spanish roleplays in real Latin-life scenarios, tuned to your CEFR level." />
-        <meta property="og:url" content="https://spanish-beats-learn.lovable.app/roleplay" />
+        <meta property="og:url" content="/roleplay" />
         <meta property="og:type" content="website" />
       </Helmet>
       <UnlockCelebration open={unlock.open} title={unlock.title} subtitle={unlock.subtitle} onClose={() => setUnlock({ open: false, title: "" })} />

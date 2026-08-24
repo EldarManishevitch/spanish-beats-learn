@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Music, ArrowRight, Sparkles } from "lucide-react";
 
-const SITE = "https://spanish-beats-learn.lovable.app";
+const SITE = "";
 const URL = `${SITE}/guides/best-bachata-songs-for-spanish-learners`;
 const TITLE = "10 Best Bachata Songs to Learn Spanish in 2026";
 const DESC =

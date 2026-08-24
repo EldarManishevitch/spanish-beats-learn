@@ -219,7 +219,7 @@ const DominicanSlangGuide = () => {
     about: ["Dominican slang", "Bachata lyrics", "Dominican Spanish", "Romeo Santos", "Aventura"],
     author: { "@type": "Organization", name: "Ritmo" },
     publisher: { "@type": "Organization", name: "Ritmo" },
-    mainEntityOfPage: "https://spanish-beats-learn.lovable.app/dominican-slang-guide",
+    mainEntityOfPage: "/dominican-slang-guide",
   };
 
   return (
@@ -227,10 +227,10 @@ const DominicanSlangGuide = () => {
       <Helmet>
         <title>Dominican Slang in Bachata: A Listener's Guide | Ritmo</title>
         <meta name="description" content="Searchable guide to Dominican slang in Bachata lyrics by Romeo Santos, Aventura, and Juan Luis Guerra — meanings and song examples." />
-        <link rel="canonical" href="https://spanish-beats-learn.lovable.app/dominican-slang-guide" />
+        <link rel="canonical" href="/dominican-slang-guide" />
         <meta property="og:title" content="Dominican Slang in Bachata Lyrics: A Listener's Guide" />
         <meta property="og:description" content="Decode the Dominican slang you hear in Bachata — Romeo Santos, Aventura, Juan Luis Guerra, and more. Searchable, song-grounded reference." />
-        <meta property="og:url" content="https://spanish-beats-learn.lovable.app/dominican-slang-guide" />
+        <meta property="og:url" content="/dominican-slang-guide" />
         <meta property="og:type" content="article" />
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>

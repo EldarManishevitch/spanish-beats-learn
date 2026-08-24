@@ -1,16 +1,17 @@
-import { Navigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
-import { Music } from "lucide-react";
+import { Navigate } from 'react-router-dom';
+import { Music } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import type { ReactNode } from 'react';
 
-export const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
-  const { session, loading } = useAuth();
+export default function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Music className="h-10 w-10 text-primary animate-pulse" />
+      <div className="flex items-center justify-center min-h-screen">
+        <Music className="h-8 w-8 text-primary animate-pulse" />
       </div>
     );
   }
-  if (!session) return <Navigate to="/auth" replace />;
-  return children;
-};
+  if (!user) return <Navigate to="/auth" replace />;
+  return <>{children}</>;
+}

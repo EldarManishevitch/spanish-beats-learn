@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Music, Sparkles, Check, ArrowRight } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { userProgressRepo } from "@/data/repositories";
 import { useAuth } from "@/contexts/AuthContext";
+import type { UserProgress } from "@/data/types";
 import { toast } from "sonner";
 
 const GENRES = [
@@ -34,18 +35,27 @@ export const OnboardingWizard = ({ open, onComplete }: Props) => {
   const finish = async () => {
     if (!user || !goal) return;
     setSaving(true);
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        fav_genres: genres,
-        learning_goal: goal,
-        onboarding_completed: true,
-      })
-      .eq("id", user.id);
-    setSaving(false);
-    if (error) {
+    // These three fields live on user_progress now (see PORTING_NOTES field
+    // mapping) — one row per user, created lazily, so get-or-create it here
+    // rather than assuming useProgress() already made one.
+    const patch: Partial<UserProgress> = {
+      fav_genres: genres,
+      learning_goal: goal,
+      onboarding_completed: true,
+    };
+    try {
+      const [existing] = await userProgressRepo.list({ filter: `user = "${user.id}"` });
+      if (existing) {
+        await userProgressRepo.update(existing.id, patch);
+      } else {
+        await userProgressRepo.create({ user: user.id, xp: 0, cefr_level: "A1", ...patch });
+      }
+    } catch (err) {
+      console.error(err);
       toast.error("Could not save preferences. Please try again.");
       return;
+    } finally {
+      setSaving(false);
     }
     toast.success("¡Vamos! Your dashboard is ready.");
     onComplete();

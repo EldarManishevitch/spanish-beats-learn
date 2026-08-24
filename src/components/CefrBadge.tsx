@@ -10,7 +10,7 @@ export const CefrBadge = () => {
       <Sparkles className="h-3.5 w-3.5 text-primary" />
       <span className="text-xs font-bold text-primary">{tier}</span>
       <span className="text-xs text-muted-foreground hidden md:inline">· {TIER_NAMES[tier] ?? ""}</span>
-      <span className="text-xs text-accent font-semibold">{progress.total_xp} XP</span>
+      <span className="text-xs text-accent font-semibold">{progress.xp ?? 0} XP</span>
     </div>
   );
 };

@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files (never commit real secrets)
+.env
+.env.local
+server/.env
+pocketbase/pb_data/

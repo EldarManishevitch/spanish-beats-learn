@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
+import { songsRepo } from "@/data/repositories";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,19 @@ import { prefetchSong, prefetchByYoutubeId, registerGeneration } from "@/lib/son
 import { parseArtistTitle } from "@/lib/cleanTitle";
 
 type Result = { youtube_id: string; title: string; channel: string; thumbnail: string };
+
+// Server shape: GET /api/youtube/search?q= → { results: [{ videoId, title, channel }], fallback }.
+// It answers 200 with `error` set when YouTube itself is unreachable, so check the body, not just the status.
+type SearchResponse = {
+  results?: Array<{ videoId: string; title: string; channel: string }>;
+  fallback?: boolean;
+  error?: string;
+};
+
+type GenerationResult = { songId?: string; pending?: boolean; error?: string };
+
+// Thumbnails are no longer returned by the search endpoint — derive them from the video id.
+const thumbnailFor = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
 export const SongSearch = () => {
   const navigate = useNavigate();
@@ -25,10 +39,22 @@ export const SongSearch = () => {
     setSearching(true);
     setResults([]);
     try {
-      const { data, error } = await supabase.functions.invoke("youtube-search", { body: { q: q.trim() } });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      setResults(data?.results ?? []);
+      const data = await api<SearchResponse>(`/api/youtube/search?q=${encodeURIComponent(q.trim())}`, { method: "GET" });
+      if (data?.error) {
+        throw new Error(
+          data.error === "YOUTUBE_SERVICE_UNAVAILABLE"
+            ? "YouTube search is temporarily unavailable. Please try again in a moment."
+            : data.error,
+        );
+      }
+      setResults(
+        (data?.results ?? []).map((r) => ({
+          youtube_id: r.videoId,
+          title: r.title,
+          channel: r.channel,
+          thumbnail: thumbnailFor(r.videoId),
+        })),
+      );
     } catch (err) {
       console.error(err);
       toast({ title: "Search failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
@@ -41,11 +67,7 @@ export const SongSearch = () => {
     setGeneratingId(r.youtube_id);
     try {
       // Fast path: song already in DB → navigate immediately.
-      const { data: existing } = await supabase
-        .from("songs")
-        .select("id")
-        .eq("youtube_id", r.youtube_id)
-        .maybeSingle();
+      const existing = await songsRepo.byYoutubeId(r.youtube_id);
       if (existing?.id) {
         prefetchSong(existing.id);
         navigate(`/song/${existing.id}`);
@@ -59,22 +81,23 @@ export const SongSearch = () => {
         artist: artistGuess || r.channel,
         thumbnail: r.thumbnail,
       });
-      const generation = supabase.functions
-        .invoke("generate-lyrics", {
-          body: { youtube_id: r.youtube_id, title: r.title, channel: r.channel, thumbnail: r.thumbnail },
-        })
-        .then(({ data, error }) => {
-          if (error) return { error: error.message };
+      // Never let this promise reject: it is cached (songCache) and raced below,
+      // so failures have to surface as a resolved `{ error }` value instead.
+      const generation: Promise<GenerationResult> = api<GenerationResult>("/api/lyrics/generate", {
+        body: { youtubeId: r.youtube_id, title: r.title, channel: r.channel },
+      })
+        .then((data) => {
           if (data?.error) return { error: data.error };
-          if (data?.song_id) {
+          if (data?.songId) {
             // Notify any list views (e.g. Dashboard "Last Searched") to refetch.
-            window.dispatchEvent(new CustomEvent("song-generated", { detail: { song_id: data.song_id } }));
+            window.dispatchEvent(new CustomEvent("song-generated", { detail: { song_id: data.songId } }));
           }
-          return { song_id: data.song_id, lines: data.lines, pending: data.pending };
-        });
+          return { songId: data?.songId, pending: data?.pending };
+        })
+        .catch((err) => ({ error: err instanceof Error ? err.message : "Unknown error" }));
       registerGeneration(r.youtube_id, generation);
 
-      // Optimistic routing: the backend now returns { song_id, pending: true }
+      // Optimistic routing: the backend now returns { songId, pending: true }
       // almost immediately (it inserts the song row, then continues lyrics +
       // AI in the background). Navigate straight to /song/:id as soon as we
       // have an id — the page renders progressively via realtime. Only fall
@@ -82,12 +105,12 @@ export const SongSearch = () => {
       // before producing an id.
       const settled = await Promise.race([
         generation,
-        new Promise<{ song_id?: undefined }>((resolve) => setTimeout(() => resolve({}), 8000)),
+        new Promise<GenerationResult>((resolve) => setTimeout(() => resolve({}), 8000)),
       ]);
-      if (settled && "song_id" in settled && settled.song_id) {
-        prefetchSong(settled.song_id);
-        navigate(`/song/${settled.song_id}`);
-      } else if (settled && "error" in settled && settled.error) {
+      if (settled?.songId) {
+        prefetchSong(settled.songId);
+        navigate(`/song/${settled.songId}`);
+      } else if (settled?.error) {
         toast({ title: "Generation failed", description: String(settled.error), variant: "destructive" });
       } else {
         navigate(`/song/pending/${r.youtube_id}`);

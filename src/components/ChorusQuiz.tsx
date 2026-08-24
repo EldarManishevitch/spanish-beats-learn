@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { practiceFlagsRepo, songCompletionsRepo } from "@/data/repositories";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Trophy, Check, X, RotateCcw } from "lucide-react";
@@ -9,7 +10,7 @@ import { UnlockCelebration } from "@/components/UnlockCelebration";
 import { touchStreak } from "@/lib/streak";
 import { toast } from "sonner";
 
-type Line = { id: string; line_index: number; spanish_text: string; english_translation: string | null; is_chorus: boolean };
+import type { LyricLine as Line } from "@/data/types";
 type SectionId = "chorus" | "verse_1" | "verse_2" | "full";
 type Q = { line: Line; missing: string; options: string[]; words: string[]; missingIdx: number };
 
@@ -113,35 +114,27 @@ export const ChorusQuiz = ({ songId, lines, songTitle, songArtist, sectionId = "
 
   const flagWrong = async (word: string) => {
     if (!user) return;
-    const { data: existing } = await supabase
-      .from("practice_flags")
-      .select("id, miss_count")
-      .eq("user_id", user.id).eq("song_id", songId).eq("word", word).maybeSingle();
-    if (existing) {
-      await supabase.from("practice_flags").update({ miss_count: existing.miss_count + 1, last_missed_at: new Date().toISOString() }).eq("id", existing.id);
-    } else {
-      await supabase.from("practice_flags").insert({ user_id: user.id, song_id: songId, word, miss_count: 1 });
-    }
+    const existing = await practiceFlagsRepo.list({ filter: `user = "${user.id}" && song_id = "${songId}" && word = "${word}"` });
+    if (existing[0]) await practiceFlagsRepo.update(existing[0].id, { miss_count: (existing[0].miss_count ?? 0) + 1 });
+    else await practiceFlagsRepo.create({ user: user.id, song_id: songId, word, miss_count: 1 } as never);
   };
 
   const clearFlag = async (word: string) => {
     if (!user) return;
-    await supabase.from("practice_flags").delete().eq("user_id", user.id).eq("song_id", songId).eq("word", word);
+    const existing = await practiceFlagsRepo.list({ filter: `user = "${user.id}" && song_id = "${songId}" && word = "${word}"` });
+    await Promise.all(existing.map((f) => practiceFlagsRepo.remove(f.id)));
   };
 
   const updateVocabStat = async (word: string, isCorrect: boolean) => {
     if (!user) return;
-    // All count/mastery mutations are server-validated. The edge function
-    // returns the post-trigger row so we know when a word just became
-    // mastered and can award the corresponding XP.
-    const { data, error } = await supabase.functions.invoke("record-vocab", {
-      body: { type: "quiz_attempt", word, is_correct: isCorrect },
-    });
-    if (error) { console.error("record-vocab failed", error); return; }
-    // The function returns the previous mastery state implicitly; ask the
-    // server for the canonical mastered flag and award XP only when needed.
-    if (isCorrect && (data as any)?.correct_count >= 3 && (data as any)?.fail_count === 0) {
-      await addXp("word_mastered", word);
+    // All count/mastery mutations are server-validated (see server/src/routes/vocab.ts).
+    // The XP ledger's (user, event_type, ref_id) unique index makes awarding
+    // "word_mastered" every time it's still mastered a safe no-op after the first time.
+    try {
+      const data = await api<{ justMastered?: boolean }>("/api/vocab/record", { body: { action: "quiz_attempt", word, isCorrect, songId } });
+      if (isCorrect && data.justMastered) await addXp("word_mastered", word);
+    } catch (err) {
+      console.error("record-vocab failed", err);
     }
   };
 
@@ -164,7 +157,7 @@ export const ChorusQuiz = ({ songId, lines, songTitle, songArtist, sectionId = "
     if (idx + 1 >= questions.length) {
       setDone(true);
       if (user) {
-        await supabase.from("quiz_attempts").insert({ user_id: user.id, song_id: songId, score, total: questions.length });
+        await songCompletionsRepo.create({ user: user.id, song_id: songId, quiz_score: score } as never);
         await touchStreak("quiz_completed");
         const r = await recompute();
         if (r?.tier_changed) setUnlock({ open: true, title: progress?.cefr_level ?? "", subtitle: "CEFR rank up" });
